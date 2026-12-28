@@ -1,0 +1,166 @@
+package dev.codloader.android;
+
+import android.content.Context;
+import android.content.res.AssetManager;
+import android.util.Log;
+
+import dev.codloader.runtime.CodClassLoader;
+import dev.codloader.runtime.Device;
+import dev.codloader.runtime.InputMapper;
+import dev.codloader.runtime.ResourceRegistry;
+import dev.codloader.runtime.Rt;
+import dev.codloader.runtime.SystemAssets;
+import dev.codloader.translate.World;
+import net.rim.device.api.system.Application;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.nio.file.Path;
+import java.util.List;
+
+/**
+ * Extracts bundled system symbol-database .cod files on first run and
+ * translates/launches BlackBerry .cod applications on Android.
+ */
+public final class CodRunner {
+    private static final String TAG = "CodRunner";
+    private static final String SYSLIBS_ASSET_DIR = "syslibs";
+    private static final String STAMP_NAME = ".syslibs-v1";
+
+    public interface Callback {
+        void onStatus(String message);
+        void onStarted(String entryClass);
+        void onExited(int code);
+        void onError(String message, Throwable error);
+    }
+
+    private static volatile Thread activeThread;
+
+    public static File ensureSysLibs(Context context) throws IOException {
+        File sysDir = new File(context.getFilesDir(), "syslibs");
+        File stamp = new File(sysDir, STAMP_NAME);
+        if (stamp.exists()) return sysDir;
+
+        if (!sysDir.exists() && !sysDir.mkdirs()) {
+            throw new IOException("Cannot create syslibs dir: " + sysDir);
+        }
+        AssetManager am = context.getAssets();
+        String[] files = am.list(SYSLIBS_ASSET_DIR);
+        if (files != null && files.length > 0) {
+            byte[] buf = new byte[32768];
+            for (String name : files) {
+                if (!name.endsWith(".cod")) continue;
+                File out = new File(sysDir, name);
+                try (InputStream in = am.open(SYSLIBS_ASSET_DIR + "/" + name);
+                     FileOutputStream fos = new FileOutputStream(out)) {
+                    int n;
+                    while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+                }
+            }
+            try (FileOutputStream fos = new FileOutputStream(stamp)) {
+                fos.write("ok\n".getBytes());
+            }
+            Log.i(TAG, "Extracted " + files.length + " system symbol .cod files to " + sysDir);
+        }
+        return sysDir;
+    }
+
+    public static synchronized void stopActive() {
+        Application app = Application.getApplication();
+        if (app != null) {
+            try { app.systemShutdown(); } catch (Throwable ignored) {}
+        }
+        InputMapper.clearSink();
+        Device dev = Device.get();
+        dev.clearEvents();
+        dev.post(() -> { throw new Device.AppExit(); });
+        dev.stopEventLoop();
+        Thread t = activeThread;
+        if (t != null) {
+            t.interrupt();
+            activeThread = null;
+        }
+        dev.clearScreen();
+    }
+
+    public static void launch(Context context, List<Path> codFiles, Callback cb) {
+        SystemAssets.init(context);
+        stopActive();
+
+        Thread loaderThread = new Thread(() -> {
+            try {
+                cb.onStatus("Preparing BlackBerry symbol database...");
+                File sysDir = ensureSysLibs(context);
+                if (!new File(sysDir, "net_rim_cldc.cod").exists()) {
+                    cb.onError("Missing BlackBerry system symbol database (net_rim_cldc.cod). "
+                            + "Rebuild APK with CODLOADER_LIBDIR set.", null);
+                    return;
+                }
+
+                ResourceRegistry.get().all().clear();
+                Device.setExitHandler(code -> cb.onExited(code));
+
+                cb.onStatus("Parsing " + codFiles.size() + " .cod file(s)...");
+                World world = new World(sysDir.toPath());
+                for (Path cod : codFiles) {
+                    world.loadApp(cod);
+                }
+
+                cb.onStatus("Translating " + world.appClassNames().size() + " classes to DEX...");
+                ClassLoader loader = CodClassLoader.create(world, CodRunner.class.getClassLoader());
+                Rt.appLoader = loader;
+
+                cb.onStatus("Loading resources...");
+                for (String fqn : world.appClassNames()) {
+                    if (fqn.endsWith("RIMResources")) {
+                        try {
+                            Class<?> c = Class.forName(fqn, true, loader);
+                            c.getDeclaredConstructor().newInstance();
+                        } catch (Throwable t) {
+                            Log.w(TAG, "Resource class init failed: " + fqn, t);
+                        }
+                    }
+                }
+
+                String mainClass = world.entryClassFqn();
+                if (mainClass == null) {
+                    cb.onError("No entry point (main) found in selected .cod file(s). "
+                            + "If you opened a resource-only .cod, also select the main app .cod.", null);
+                    return;
+                }
+
+                Log.i(TAG, "Starting entry point: " + mainClass + ".main");
+                Class<?> main = Class.forName(mainClass, true, loader);
+                Method mm = main.getMethod("main", String[].class);
+
+                cb.onStarted(mainClass);
+
+                Thread bbThread = new Thread(() -> {
+                    try {
+                        mm.invoke(null, (Object) new String[0]);
+                    } catch (Throwable e) {
+                        Throwable cause = (e instanceof InvocationTargetException ite && ite.getCause() != null)
+                                ? ite.getCause() : e;
+                        if (cause instanceof Device.AppExit) {
+                            cb.onExited(0);
+                            return;
+                        }
+                        Log.e(TAG, "BlackBerry app crashed", cause);
+                        cb.onError("App crashed: " + cause.getClass().getSimpleName()
+                                + (cause.getMessage() != null ? ": " + cause.getMessage() : ""), cause);
+                    }
+                }, "BlackBerry-main");
+                activeThread = bbThread;
+                bbThread.start();
+            } catch (Throwable t) {
+                Log.e(TAG, "Failed to launch .cod", t);
+                cb.onError("Failed to launch: " + t.getMessage(), t);
+            }
+        }, "CodLoader-init");
+        loaderThread.start();
+    }
+}

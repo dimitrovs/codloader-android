@@ -1,0 +1,11 @@
+.gradle/
+build/
+app/build/
+out/
+local.properties
+*.iml
+.idea/
+*.cod
+app/src/main/assets/syslibs/
+*.apk
+*.log
