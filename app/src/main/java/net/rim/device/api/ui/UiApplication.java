@@ -94,6 +94,17 @@ public class UiApplication extends Application implements InputMapper.EventSink 
         }
     }
 
+    /** Lay every displayed screen out again at the current device size. */
+    public void relayoutAll() {
+        List<Screen> snapshot;
+        synchronized (screens) {
+            snapshot = new ArrayList<>(screens);
+        }
+        for (Screen s : snapshot) {
+            if (s.isDisplayed()) s.requestRelayout();
+        }
+    }
+
     public int getScreenCount() {
         synchronized (screens) {
             return screens.size();

@@ -13,11 +13,11 @@ Run BlackBerry OS 7 `.cod` applications (such as **BrickBreaker**) natively on A
 
 1. Download **`codloader-android.apk`** from [Releases](../../releases) and install it on your Android device.
 2. Open **CodLoader**:
-   - Tap **Open .cod file(s)** and select `net_rim_device_apps_games_brickbreaker.cod` and `net_rim_device_apps_games_brickbreaker640x480Resources_t_r.cod` together (multi-select), **or**
+   - Tap **Open .cod file(s)** and select `net_rim_device_apps_games_brickbreaker.cod` and `net_rim_device_apps_games_brickbreaker480x800Resources_t_r.cod` together (multi-select), **or**
    - Put both `.cod` files in a folder and tap **Open folder of .cod files**, **or**
    - Tap a `.cod` file in your Android file manager and choose **Open with CodLoader** (you can attach a companion resource `.cod` anytime via **+ Res .cod**).
 3. **Controls**:
-   - **Drag on the Trackpad** (or directly on the 640×480 screen) to steer the BrickBreaker paddle smoothly; **tap** to click.
+   - **Drag on the Trackpad** (or directly on the 480×800 screen) to steer the BrickBreaker paddle smoothly; **tap** to click. The logical screen is the Torch 9860. It scales to the phone and keeps its aspect ratio, and turns to 800×480 when the phone is landscape.
    - **SPACE** — launch ball / fire.
    - **◀ ▲ ▼ ▶** — directional navigation (hold to repeat).
    - **MENU / BACK** — BlackBerry Menu & Escape keys.

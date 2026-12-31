@@ -15,6 +15,13 @@
 
 package net.rim.device.api.system;
 
+import dev.codloader.runtime.Device;
+
+/**
+ * Display metrics for the Android handset. Pixel size is the Torch 9860
+ * (480×800 portrait, 800×480 landscape); {@code CodDisplayView} scales that
+ * bitmap to the phone.
+ */
 public class Display {
     // values match the documented RIM constants (apps inline them)
     public static final int DIRECTION_NORTH = 1;
@@ -32,15 +39,17 @@ public class Display {
 
     private Display() {}
 
-    public static int getHorizontalResolution() { return 640; }
+    public static int getHorizontalResolution() { return Device.WIDTH; }
 
-    public static int getVerticalResolution() { return 480; }
+    public static int getVerticalResolution() { return Device.HEIGHT; }
 
-    public static int getWidth() { return 640; }
+    public static int getWidth() { return Device.WIDTH; }
 
-    public static int getHeight() { return 480; }
+    public static int getHeight() { return Device.HEIGHT; }
 
-    public static int getOrientation() { return ORIENTATION_LANDSCAPE; }
+    public static int getOrientation() {
+        return Device.HEIGHT >= Device.WIDTH ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE;
+    }
 
     public static boolean isColor() { return true; }
 

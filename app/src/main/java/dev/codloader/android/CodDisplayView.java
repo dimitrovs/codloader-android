@@ -11,9 +11,11 @@ import dev.codloader.runtime.Device;
 import dev.codloader.runtime.InputMapper;
 
 /**
- * Displays the 640x480 BlackBerry framebuffer scaled to fit while preserving
- * the 4:3 aspect ratio. Also supports direct touch dragging on the screen to
- * emit trackpad navigation events (great for BrickBreaker's paddle!).
+ * Displays the 480×800 BlackBerry framebuffer scaled to fit while preserving
+ * its aspect ratio (800×480 when the phone is landscape). Phones larger than
+ * that logical screen scale the bitmap up; smaller ones scale it down. Also
+ * supports direct touch dragging on the screen to emit trackpad navigation
+ * events.
  */
 public final class CodDisplayView extends View {
     private final Paint blitPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -36,7 +38,13 @@ public final class CodDisplayView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        layoutBitmap(w, h);
+    }
+
+    /** Fit the current logical screen in the view, keeping its aspect ratio. */
+    private void layoutBitmap(int w, int h) {
         if (w <= 0 || h <= 0) return;
+        srcRect.set(0, 0, Device.WIDTH, Device.HEIGHT);
         float scale = Math.min((float) w / Device.WIDTH, (float) h / Device.HEIGHT);
         int dw = Math.round(Device.WIDTH * scale);
         int dh = Math.round(Device.HEIGHT * scale);
@@ -48,7 +56,8 @@ public final class CodDisplayView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         Device dev = Device.get();
-        synchronized (dev.front) {
+        synchronized (dev.paintLock) {
+            layoutBitmap(getWidth(), getHeight());
             canvas.drawBitmap(dev.front, srcRect, dstRect, blitPaint);
         }
     }

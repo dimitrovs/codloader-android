@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -48,7 +49,7 @@ import java.util.List;
  * - Opens .cod files directly via Android's "Open with" (ACTION_VIEW) intent
  * - Provides a launcher to open single/multiple .cod files or a folder of .cods
  * - Saves opened apps so BrickBreaker can be relaunched with one tap
- * - Renders the 640x480 BlackBerry display with an optical trackpad + BB controls
+ * - Renders the 480x800 BlackBerry display with an optical trackpad + BB controls
  */
 public final class MainActivity extends Activity {
     private static final String TAG = "CodLoader";
@@ -74,6 +75,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Device.get().applyConfiguration(this);
 
         rootLayout = new FrameLayout(this);
         rootLayout.setBackgroundColor(0xFF0E1014);
@@ -94,6 +96,13 @@ public final class MainActivity extends Activity {
 
         refreshRecentApps();
         handleIntent(getIntent());
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        Device.get().applyConfiguration(this);
+        if (displayView != null) displayView.requestLayout();
     }
 
     @Override
@@ -156,7 +165,7 @@ public final class MainActivity extends Activity {
         col.addView(openFolderBtn, lpMatchWrap(0, 0, 0, dp(8)));
 
         TextView tip = new TextView(this);
-        tip.setText("Tip: For BrickBreaker, select both brickbreaker.cod and its 640x480Resources .cod "
+        tip.setText("Tip: For BrickBreaker, select both brickbreaker.cod and its 480x800Resources .cod "
                 + "(or put them in one folder and tap 'Open folder').");
         tip.setTextColor(0xFF64748B);
         tip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -245,7 +254,7 @@ public final class MainActivity extends Activity {
         return card;
     }
 
-    // ---------------- Runner UI (640x480 screen + BlackBerry controls) ----------------
+    // ---------------- Runner UI (480x800 screen + BlackBerry controls) ----------------
 
     private View buildRunnerView() {
         LinearLayout root = new LinearLayout(this);

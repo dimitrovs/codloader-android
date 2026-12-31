@@ -15,17 +15,15 @@
 
 package net.rim.device.api.ui;
 
+import dev.codloader.runtime.Device;
+
 /** Low-level touchscreen capability probe. */
 public final class Touchscreen {
 
     private Touchscreen() {}
 
-    /**
-     * The emulated 9930 has a touchscreen, and apps draw their touch
-     * affordances accordingly (as on the simulator). The runtime does not
-     * generate {@link TouchEvent}s yet; trackpad and keys still drive the app.
-     */
+    /** True only when the Android device has a touchscreen. */
     public static boolean isSupported() {
-        return true;
+        return Device.hasTouchscreen();
     }
 }

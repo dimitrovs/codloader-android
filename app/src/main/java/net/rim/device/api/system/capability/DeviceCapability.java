@@ -15,6 +15,8 @@
 
 package net.rim.device.api.system.capability;
 
+import dev.codloader.runtime.Device;
+
 public class DeviceCapability {
     // values match the documented RIM constants (apps inline them)
     public static final int HIGH_QUALITY = 16;
@@ -28,13 +30,11 @@ public class DeviceCapability {
 
     private DeviceCapability() {}
 
-    // NOTE: the answers below drive the app's resource-module name selection
-    // (touch -> "_t" suffix, rotation -> "_r") -- keep them stable.
-    public static boolean isRotationSupported() { return true; }
+    public static boolean isRotationSupported() { return Device.isRotationSupported(); }
 
-    public static boolean isRotationAllowed() { return false; }
+    public static boolean isRotationAllowed() { return Device.isRotationAllowed(); }
 
-    public static boolean isTouchscreenSupported() { return true; }
+    public static boolean isTouchscreenSupported() { return Device.hasTouchscreen(); }
 
     public static boolean isTrackballSupported() { return true; }
 
@@ -50,7 +50,6 @@ public class DeviceCapability {
 
     public static boolean isPhysicalKeyboardAvailable() { return true; }
 
-    // emulated 9930: touch but no SurePress click, no NFC/cradle
     public static boolean isTouchClickSupported() { return false; }
 
     public static boolean isNFCSupported() { return false; }

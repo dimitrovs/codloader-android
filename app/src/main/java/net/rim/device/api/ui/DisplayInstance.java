@@ -30,7 +30,8 @@ public class DisplayInstance {
     }
 
     public int getOrientation() {
-        return 16;   // landscape (Game.getLayoutGroup switch key)
+        // 32 portrait, 16 landscape. Game.getLayoutGroup switches on this.
+        return Device.HEIGHT > Device.WIDTH ? 32 : 16;
     }
 
     public int getCurrentDirection() {
