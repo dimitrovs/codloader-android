@@ -376,13 +376,13 @@ final class BodyGen implements Opcodes {
             case Op.BALOAD: mv.visitInsn(BALOAD); break;
             case Op.SALOAD: mv.visitInsn(SALOAD); break;
             case Op.CALOAD: mv.visitInsn(CALOAD); break;
-            case Op.IALOAD: mv.visitInsn(IALOAD); break;
+            case Op.IALOAD: mv.visitInsn(integralArrayOp(arrayDescBefore(i, 1), false)); break;
             case Op.AALOAD: mv.visitInsn(AALOAD); break;
             case Op.LALOAD: mv.visitInsn(LALOAD); break;
             case Op.BASTORE: mv.visitInsn(BASTORE); break;
             case Op.CASTORE: mv.visitInsn(CASTORE); break;
             case Op.SASTORE: mv.visitInsn(SASTORE); break;
-            case Op.IASTORE: mv.visitInsn(IASTORE); break;
+            case Op.IASTORE: mv.visitInsn(integralArrayOp(arrayDescBefore(i, 2), true)); break;
             case Op.AASTORE: mv.visitInsn(AASTORE); break;
             case Op.LASTORE: mv.visitInsn(LASTORE); break;
 
@@ -719,13 +719,18 @@ final class BodyGen implements Opcodes {
     }
 
     /**
-     * INVOKESPECIAL is only legal when the receiver is provably `this`
-     * (super-calls and same-class private calls) or for constructors.
+     * INVOKESPECIAL is only legal for constructors and for a real super call.
+     * Same-class nonvirtual calls used to be invokespecial too, which the JVM
+     * accepts, but dalvik-dx lowers that to invoke-direct and ART rejects it
+     * unless the target is private, static, or {@code <init>}. App methods are
+     * public, so those calls are invokevirtual. Their names are not overridden,
+     * so the callee is the same method.
      * Everything else (e.g. invokenonvirtual on final methods like
-     * Object.getClass) demotes to INVOKEVIRTUAL — same dispatch result.
+     * Object.getClass) also demotes to INVOKEVIRTUAL — same dispatch result.
      */
     private boolean shouldUseSpecial(ClassInfo owner, String name, String desc) {
-        if (owner == ci) return true;
+        if (name.equals("<init>")) return true;
+        if (owner == ci) return false;
         if (!inSuperChain(owner)) return false;
         // a super-call: only when the current class overrides the method,
         // otherwise virtual dispatch reaches the same implementation safely
@@ -825,7 +830,7 @@ final class BodyGen implements Opcodes {
                 default -> { mv.visitVarInsn(ILOAD, slot); slot += 1; }
             }
         }
-        boolean special = name.equals("<init>") || inSuperChain(owner) || owner == ci;
+        boolean special = name.equals("<init>") || (owner != ci && inSuperChain(owner));
         mv.visitMethodInsn(special ? INVOKESPECIAL : INVOKEVIRTUAL, ownerName, name, callDesc, false);
         String ret = TypeFlow.retOf(callDesc);
         switch (ret.charAt(0)) {
@@ -835,6 +840,30 @@ final class BodyGen implements Opcodes {
             case 'F' -> mv.visitInsn(FRETURN);
             default -> mv.visitInsn(IRETURN);
         }
+    }
+
+    /**
+     * COD uses the int array opcodes for boolean, byte, char, and short arrays
+     * because those elements are 32-bit on the COD stack. The JVM requires the
+     * matching load/store opcode or verification fails.
+     */
+    private String arrayDescBefore(int insnIndex, int depthFromTop) {
+        TypeFlow.State st = flow.before[insnIndex];
+        if (st == null || st.stackSize() <= depthFromTop) return null;
+        TypeFlow.Val v = st.peek(depthFromTop);
+        return v == null ? null : v.desc;
+    }
+
+    private static int integralArrayOp(String desc, boolean store) {
+        if (desc == null || desc.length() < 2 || desc.charAt(0) != '[') {
+            return store ? IASTORE : IALOAD;
+        }
+        return switch (desc.charAt(1)) {
+            case 'Z', 'B' -> store ? BASTORE : BALOAD;
+            case 'C' -> store ? CASTORE : CALOAD;
+            case 'S' -> store ? SASTORE : SALOAD;
+            default -> store ? IASTORE : IALOAD;
+        };
     }
 
     private static int jvmArrayType(int kind) {

@@ -76,14 +76,23 @@ public final class CodRunner {
         }
         InputMapper.clearSink();
         Device dev = Device.get();
-        dev.clearEvents();
-        dev.post(() -> { throw new Device.AppExit(); });
-        dev.stopEventLoop();
         Thread t = activeThread;
-        if (t != null) {
+        activeThread = null;
+        // AppExit is only for a dispatch thread that is actually running.
+        // Posting one when nothing is running leaves it in the queue, and the
+        // next app's event loop consumes it and returns before the first paint.
+        if (t != null && t.isAlive()) {
+            dev.clearEvents();
+            dev.post(() -> { throw new Device.AppExit(); });
+            dev.stopEventLoop();
             t.interrupt();
-            activeThread = null;
+            try {
+                t.join(2000);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
         }
+        dev.clearEvents();
         dev.clearScreen();
     }
 

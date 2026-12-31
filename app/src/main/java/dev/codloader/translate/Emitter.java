@@ -59,7 +59,10 @@ public final class Emitter implements Opcodes {
             cw.visitField(ACC_PUBLIC, fs.field.name, TypeFlow.erase(fs.desc), null, null).visitEnd();
         }
         for (CodModule.FieldDef f : def.staticFields) {
-            cw.visitField(ACC_PUBLIC | ACC_STATIC, f.name, TypeFlow.erase(w.typeDescriptor(m, f.type)), null, null).visitEnd();
+            int facc = ACC_PUBLIC | ACC_STATIC;
+            // JVM interface fields must be public, static, and final.
+            if (def.isInterface()) facc |= ACC_FINAL;
+            cw.visitField(facc, f.name, TypeFlow.erase(w.typeDescriptor(m, f.type)), null, null).visitEnd();
         }
 
         boolean sawClinit = false;
@@ -143,10 +146,10 @@ public final class Emitter implements Opcodes {
         int acc = ACC_PUBLIC;
         if (isStatic && !name.equals("<init>")) acc |= ACC_STATIC;
         if (name.equals("<clinit>")) acc = ACC_STATIC;
-        if (ci.def.isInterface()) acc |= ACC_ABSTRACT;
-
-        if (ci.def.isInterface()) {
-            cw.visitMethod(acc, name, desc, null, null).visitEnd();
+        // Interface instance methods are abstract. <clinit> is a real static
+        // initializer and must keep its body, or constant interfaces never run.
+        if (ci.def.isInterface() && !name.equals("<clinit>")) {
+            cw.visitMethod(acc | ACC_ABSTRACT, name, desc, null, null).visitEnd();
             return;
         }
 
