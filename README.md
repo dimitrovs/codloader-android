@@ -27,8 +27,9 @@ Run BlackBerry OS 7 `.cod` applications (such as **BrickBreaker**) natively on A
 
 Requires JDK 17, Gradle 8.x, and Android SDK 34 (`ANDROID_HOME`).
 
+The BlackBerry system symbol tables are built in. The APK does not contain `net_rim_cldc.cod`, `net_rim_ui_alpha.cod`, `net_rim_os.cod`, `net_rim_media_api.cod`, `net_rim_bb_framework_api.cod`, `net_rim_device_api_games.cod`, or `net_rim_bb_browser.cod`.
+
 ```bash
-export CODLOADER_LIBDIR="/path/to/BlackBerry Simulator 7.1.0/Java"
 ./build.sh
 # Output: out/codloader-android.apk
 ```

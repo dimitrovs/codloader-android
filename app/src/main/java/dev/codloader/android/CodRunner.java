@@ -29,7 +29,7 @@ import java.util.List;
 public final class CodRunner {
     private static final String TAG = "CodRunner";
     private static final String SYSLIBS_ASSET_DIR = "syslibs";
-    private static final String STAMP_NAME = ".syslibs-v1";
+    private static final String STAMP_NAME = ".syslibs-v2";
 
     public interface Callback {
         void onStatus(String message);
@@ -50,10 +50,24 @@ public final class CodRunner {
         }
         AssetManager am = context.getAssets();
         String[] files = am.list(SYSLIBS_ASSET_DIR);
-        if (files != null && files.length > 0) {
-            byte[] buf = new byte[32768];
+        java.util.Set<String> bundled = new java.util.HashSet<>();
+        if (files != null) {
             for (String name : files) {
-                if (!name.endsWith(".cod")) continue;
+                if (name.endsWith(".cod")) bundled.add(name);
+            }
+        }
+        File[] already = sysDir.listFiles();
+        if (already != null) {
+            for (File old : already) {
+                String name = old.getName();
+                if (name.endsWith(".cod") && !bundled.contains(name) && !old.delete()) {
+                    Log.w(TAG, "Could not remove stale system cod " + name);
+                }
+            }
+        }
+        if (!bundled.isEmpty()) {
+            byte[] buf = new byte[32768];
+            for (String name : bundled) {
                 File out = new File(sysDir, name);
                 try (InputStream in = am.open(SYSLIBS_ASSET_DIR + "/" + name);
                      FileOutputStream fos = new FileOutputStream(out)) {
@@ -61,10 +75,10 @@ public final class CodRunner {
                     while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
                 }
             }
-            try (FileOutputStream fos = new FileOutputStream(stamp)) {
-                fos.write("ok\n".getBytes());
-            }
-            Log.i(TAG, "Extracted " + files.length + " system symbol .cod files to " + sysDir);
+            Log.i(TAG, "Extracted " + bundled.size() + " system symbol .cod files to " + sysDir);
+        }
+        try (FileOutputStream fos = new FileOutputStream(stamp)) {
+            fos.write("ok\n".getBytes());
         }
         return sysDir;
     }
@@ -105,9 +119,20 @@ public final class CodRunner {
                 cb.onStatus("Preparing BlackBerry symbol database...");
                 File sysDir = ensureSysLibs(context);
                 if (!new File(sysDir, "net_rim_cldc.cod").exists()) {
-                    cb.onError("Missing BlackBerry system symbol database (net_rim_cldc.cod). "
-                            + "Rebuild APK with CODLOADER_LIBDIR set.", null);
-                    return;
+                    Log.i(TAG, "CLDC symbol database is built in");
+                }
+                if (!new File(sysDir, "net_rim_ui_alpha.cod").exists()) {
+                    Log.i(TAG, "net_rim_ui_alpha symbol database is built in");
+                }
+                for (String builtin : new String[] {
+                        "net_rim_os.cod",
+                        "net_rim_media_api.cod",
+                        "net_rim_bb_framework_api.cod",
+                        "net_rim_device_api_games.cod",
+                        "net_rim_bb_browser.cod"}) {
+                    if (!new File(sysDir, builtin).exists()) {
+                        Log.i(TAG, builtin.substring(0, builtin.length() - 4) + " symbol database is built in");
+                    }
                 }
 
                 ResourceRegistry.get().all().clear();

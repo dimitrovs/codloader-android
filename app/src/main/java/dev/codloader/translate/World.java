@@ -84,6 +84,31 @@ public final class World {
         String base = name.replaceFirst("-\\d+$", "");
         Path p = libDir.resolve(base + ".cod");
         if (!Files.isRegularFile(p)) {
+            if ("net_rim_cldc".equals(base)) {
+                installBuiltinCldc();
+                CodModule installed = modulesByName.get("net_rim_cldc");
+                if (installed == null) {
+                    throw new IllegalStateException("built-in net_rim_cldc symbols failed to register");
+                }
+                if (!name.equals("net_rim_cldc")) modulesByName.put(name, installed);
+                return installed;
+            }
+            if ("net_rim_ui_alpha".equals(base)) {
+                installBuiltinUiAlpha();
+                CodModule installed = modulesByName.get(name);
+                if (installed == null) {
+                    throw new IllegalStateException("built-in net_rim_ui_alpha symbols have no module " + name);
+                }
+                return installed;
+            }
+            if (isBuiltinSyslib(base)) {
+                installBuiltinSyslib(base);
+                CodModule installed = modulesByName.get(name);
+                if (installed == null) {
+                    throw new IllegalStateException("built-in " + base + " symbols have no module " + name);
+                }
+                return installed;
+            }
             throw new IllegalStateException("module not found: " + name + " (looked at " + p + ")");
         }
         try {
@@ -146,6 +171,45 @@ public final class World {
 
     private void loadContainerOf(String name) {
         loadModule(name);
+    }
+
+    /**
+     * Register the project-owned net_rim_cldc symbol database when the
+     * copyrighted container is not in the library directory. Application
+     * cod files import that container by name and resolve classes by name,
+     * so every sibling name shares this one module.
+     */
+    private void installBuiltinCldc() {
+        if (modulesByName.containsKey("net_rim_cldc")) return;
+        register(CldcSymbols.create(), false);
+    }
+
+    /**
+     * Register the project-owned net_rim_ui_alpha symbol database when the
+     * copyrighted container is not in the library directory. The two sibling
+     * modules keep their own class ordinals. A present file is loaded instead.
+     */
+    private void installBuiltinUiAlpha() {
+        if (modulesByName.containsKey("net_rim_ui_alpha")) return;
+        for (CodModule m : UiAlphaSymbols.create()) register(m, false);
+    }
+
+    /**
+     * Containers whose project-owned symbol tables replace the file when it
+     * is absent. A present file is loaded instead and stays in control.
+     */
+    private static boolean isBuiltinSyslib(String base) {
+        return "net_rim_os".equals(base)
+                || "net_rim_media_api".equals(base)
+                || "net_rim_bb_framework_api".equals(base)
+                || "net_rim_device_api_games".equals(base)
+                || "net_rim_bb_browser".equals(base);
+    }
+
+    /** Register one built-in container. Sibling names share that container's modules. */
+    private void installBuiltinSyslib(String base) {
+        if (modulesByName.containsKey(base)) return;
+        for (CodModule m : SyslibSymbols.create(base)) register(m, false);
     }
 
     public ClassInfo byFqn(String fqn) {

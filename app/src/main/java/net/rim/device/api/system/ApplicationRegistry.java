@@ -15,12 +15,18 @@
 
 package net.rim.device.api.system;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public class ApplicationRegistry {
     private static final ApplicationRegistry INSTANCE = new ApplicationRegistry();
+    private final Map<Long, Object> entries = new HashMap<>();
 
     protected ApplicationRegistry() {}
 
     public static ApplicationRegistry getApplicationRegistry() { return INSTANCE; }
 
-    public Object get(long key) { return null; }
+    public Object get(long key) { return entries.get(key); }
+
+    public void put(long key, Object value) { entries.put(key, value); }
 }

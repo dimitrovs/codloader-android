@@ -137,6 +137,12 @@ public final class CodModule {
         public int protoTypeListOff, returnTypeListOff;
         public List<TypeDesc> protoTypes;   // includes receiver for instance methods
         public TypeDesc returnType;
+        /**
+         * JVM descriptor with the receiver already removed, for library
+         * symbols supplied without a parsed type list. Null for routines
+         * decoded from a .cod file.
+         */
+        public String resolvedDesc;
         public int[][] stackMaps;    // {codeOffsetRelative, typeListOff}
         public List<Handler> handlers = new ArrayList<>();
         public ClassDef owner;
@@ -157,6 +163,15 @@ public final class CodModule {
         public int superModOrd, superClsOrd;
         public int staticStart, clinitOffset, initOffset, createSize, attributes;
         public int[] interfacePairs;        // flattened (mod, cls) pairs
+        /**
+         * Superclass name for a symbol-only class. Null uses {@code superModOrd}.
+         * Empty means there is no superclass.
+         */
+        public String symbolSuper;
+        /**
+         * Interface names for a symbol-only class. Null uses {@code interfacePairs}.
+         */
+        public String[] symbolInterfaces;
         public final List<FieldDef> fields = new ArrayList<>();       // instance
         public final List<FieldDef> staticFields = new ArrayList<>();
         public final List<Routine> virtualRoutines = new ArrayList<>();

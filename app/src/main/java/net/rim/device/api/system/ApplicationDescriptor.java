@@ -30,6 +30,15 @@ public class ApplicationDescriptor {
     private static final ApplicationDescriptor current = new ApplicationDescriptor();
 
     private int powerOnBehavior = DO_NOT_POWER_ON;
+    private String[] args = new String[0];
+
+    public ApplicationDescriptor() {}
+
+    /** Copy of {@code base} whose argument list is replaced. */
+    public ApplicationDescriptor(ApplicationDescriptor base, String[] args) {
+        if (base != null) powerOnBehavior = base.powerOnBehavior;
+        this.args = args == null ? new String[0] : args.clone();
+    }
 
     public static ApplicationDescriptor currentApplicationDescriptor() {
         return current;
@@ -57,7 +66,7 @@ public class ApplicationDescriptor {
 
     public int getFlags() { return 0; }
 
-    public String[] getArgs() { return new String[0]; }
+    public String[] getArgs() { return args.clone(); }
 
     public int getIndex() { return 0; }
 

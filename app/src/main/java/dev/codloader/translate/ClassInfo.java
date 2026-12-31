@@ -88,18 +88,37 @@ public final class ClassInfo {
     public ClassInfo superClass() {
         if (!superResolved) {
             superResolved = true;
-            superInfo = world.resolve(module, def.superModOrd, def.superClsOrd);
+            if (def.symbolSuper != null) {
+                superInfo = def.symbolSuper.isEmpty() ? null : lookupSymbol(def.symbolSuper);
+            } else {
+                superInfo = world.resolve(module, def.superModOrd, def.superClsOrd);
+            }
         }
         return superInfo;
     }
 
     public List<ClassInfo> interfaces() {
+        if (def.symbolInterfaces != null) {
+            List<ClassInfo> out = new ArrayList<>();
+            for (String fqn : def.symbolInterfaces) {
+                ClassInfo ci = lookupSymbol(fqn);
+                if (ci != null) out.add(ci);
+            }
+            return out;
+        }
         List<ClassInfo> out = new ArrayList<>();
         for (int i = 0; i < def.interfacePairs.length; i += 2) {
             ClassInfo ci = world.resolve(module, def.interfacePairs[i], def.interfacePairs[i + 1]);
             if (ci != null) out.add(ci);
         }
         return out;
+    }
+
+    /** A symbol-table class names its super and interfaces; they may live in another container. */
+    private ClassInfo lookupSymbol(String fqn) {
+        ClassInfo ci = world.byFqn(fqn);
+        if (ci != null) return ci;
+        return world.forceByFqn(fqn);
     }
 
     public boolean isSubtypeOf(ClassInfo other) {
@@ -123,7 +142,9 @@ public final class ClassInfo {
         for (int i = 0; i < vt.size(); i++) slotByKey.put(vt.get(i).key(), i);
         for (CodModule.Routine r : def.virtualRoutines) {
             if (r == null) continue;   // abstract with no stub: cannot extend table safely
-            String desc = world.methodDescriptor(module, r.protoTypes, r.returnType, true);
+            String desc = r.resolvedDesc != null
+                    ? r.resolvedDesc
+                    : world.methodDescriptor(module, r.protoTypes, r.returnType, true);
             VSlot slot = new VSlot(r.name, desc, this, r);
             slot.libBacked = !isApp;
             Integer existing = slotByKey.get(slot.key());
@@ -248,7 +269,9 @@ public final class ClassInfo {
         for (List<CodModule.Routine> list : List.of(def.virtualRoutines, def.nonvirtualRoutines, def.staticRoutines)) {
             for (CodModule.Routine r : list) {
                 if (r == null || !r.name.equals(name)) continue;
-                String d = world.methodDescriptor(module, r.protoTypes, r.returnType, !r.isStatic());
+                String d = r.resolvedDesc != null
+                        ? r.resolvedDesc
+                        : world.methodDescriptor(module, r.protoTypes, r.returnType, !r.isStatic());
                 if (d.equals(desc)) return r;
             }
         }

@@ -81,7 +81,11 @@ public class Application {
     /** Default base behavior: the application does not handle the close request. */
     public boolean requestClose() { return false; }
 
-    protected boolean acceptsForeground() { return true; }
+    /**
+     * Public because translated callers live outside this package and the
+     * translator hoists {@code acceptsForeground} to this class.
+     */
+    public boolean acceptsForeground() { return true; }
 
     public boolean shouldAppearInApplicationSwitcher() { return true; }
 
