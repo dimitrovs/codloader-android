@@ -41,5 +41,10 @@ public class ResourceBundleFamily extends ResourceBundle {
             Object k = keys.nextElement();
             contents.put(k, bundle.contents.get(k));
         }
+        java.util.Enumeration akeys = bundle.arrays.keys();
+        while (akeys.hasMoreElements()) {
+            Object k = akeys.nextElement();
+            arrays.put(k, bundle.arrays.get(k));
+        }
     }
 }

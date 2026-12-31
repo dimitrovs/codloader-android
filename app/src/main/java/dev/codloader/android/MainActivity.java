@@ -6,10 +6,14 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,6 +26,8 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -49,7 +55,8 @@ import java.util.List;
  * - Opens .cod files directly via Android's "Open with" (ACTION_VIEW) intent
  * - Provides a launcher to open single/multiple .cod files or a folder of .cods
  * - Saves opened apps so BrickBreaker can be relaunched with one tap
- * - Renders the 480x800 BlackBerry display with an optical trackpad + BB controls
+ * - Renders the 480x800 BlackBerry display with the Torch keys under it:
+ *   call, menu, trackpad, back, and end
  */
 public final class MainActivity extends Activity {
     private static final String TAG = "CodLoader";
@@ -64,7 +71,6 @@ public final class MainActivity extends Activity {
     private LinearLayout recentList;
 
     private View runnerView;
-    private TextView topBarTitle;
     private CodDisplayView displayView;
     private View loadingOverlay;
     private TextView loadingText;
@@ -103,6 +109,13 @@ public final class MainActivity extends Activity {
         super.onConfigurationChanged(newConfig);
         Device.get().applyConfiguration(this);
         if (displayView != null) displayView.requestLayout();
+        if (isRunning) setRunnerFullscreen(true);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && isRunning) setRunnerFullscreen(true);
     }
 
     @Override
@@ -254,36 +267,13 @@ public final class MainActivity extends Activity {
         return card;
     }
 
-    // ---------------- Runner UI (480x800 screen + BlackBerry controls) ----------------
+    // ---------------- Runner UI (COD picture + the five Torch keys) ----------------
 
     private View buildRunnerView() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF080A0D);
+        root.setBackgroundColor(Color.BLACK);
 
-        // Slim top bar
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(0xFF12161E);
-        topBar.setPadding(dp(12), dp(8), dp(8), dp(8));
-
-        topBarTitle = new TextView(this);
-        topBarTitle.setText("CodLoader");
-        topBarTitle.setTextColor(0xFFE2E8F0);
-        topBarTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        topBarTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        topBar.addView(topBarTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button addResBtn = makeSmallButton("+ Res .cod", 0xFF1E293B, v -> pickExtraResourceCod());
-        topBar.addView(addResBtn, lpWrapWrap(dp(6), 0, 0, 0));
-
-        Button closeBtn = makeSmallButton("Close", 0xFF7F1D1D, v -> closeRunningApp());
-        topBar.addView(closeBtn, lpWrapWrap(dp(6), 0, 0, 0));
-
-        root.addView(topBar, lpMatchWrap(0, 0, 0, 0));
-
-        // Display area + loading overlay
         FrameLayout displayFrame = new FrameLayout(this);
         displayFrame.setBackgroundColor(Color.BLACK);
 
@@ -310,78 +300,149 @@ public final class MainActivity extends Activity {
         root.addView(displayFrame, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Bottom BlackBerry control deck
-        root.addView(buildControlDeck(), lpMatchWrap(0, 0, 0, 0));
+        root.addView(buildChin(), lpMatchWrap(0, 0, 0, 0));
         return root;
     }
 
-    private View buildControlDeck() {
-        LinearLayout deck = new LinearLayout(this);
-        deck.setOrientation(LinearLayout.VERTICAL);
-        deck.setBackgroundColor(0xFF12161E);
-        deck.setPadding(dp(12), dp(10), dp(12), dp(14));
+    /** Call, menu, trackpad, back, and end, in Torch order, in one short row. */
+    private View buildChin() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundColor(0xFF0B0D11);
+        row.setPadding(dp(6), dp(4), dp(6), dp(4));
 
-        // Row 1: BlackBerry function row (MENU | Optical Trackpad | BACK)
-        LinearLayout topRow = new LinearLayout(this);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        int key = dp(48);
+        LinearLayout.LayoutParams padLp = new LinearLayout.LayoutParams(0, key, 1f);
+        padLp.setMargins(dp(3), 0, dp(3), 0);
 
-        View menuBtn = makeKeyButton("MENU", 0xFF1E293B,
+        row.addView(chinButton(ChinGlyph.CALL,
+                () -> InputMapper.injectKey(InputMapper.KEY_SEND, true),
+                () -> InputMapper.injectKey(InputMapper.KEY_SEND, false),
+                true), keySlot(key));
+        row.addView(chinButton(ChinGlyph.MENU,
                 () -> InputMapper.injectKey(InputMapper.KEY_MENU, true),
-                () -> InputMapper.injectKey(InputMapper.KEY_MENU, false));
-        topRow.addView(menuBtn, new LinearLayout.LayoutParams(0, dp(48), 1f));
+                () -> InputMapper.injectKey(InputMapper.KEY_MENU, false),
+                true), keySlot(key));
+        row.addView(buildTrackpadView(), padLp);
+        row.addView(chinButton(ChinGlyph.BACK,
+                () -> InputMapper.injectChar((char) 27), null, false), keySlot(key));
+        // End leaves the COD, the way the red key returns to the home screen.
+        row.addView(chinButton(ChinGlyph.END, null, this::closeRunningApp, false), keySlot(key));
+        // A drag on the trackpad must not be taken as a system back or home gesture.
+        if (Build.VERSION.SDK_INT >= 29) {
+            row.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) ->
+                    v.setSystemGestureExclusionRects(java.util.Collections.singletonList(
+                            new android.graphics.Rect(0, 0, Math.max(0, r - l), Math.max(0, b - t)))));
+        }
+        return row;
+    }
 
-        View trackpad = buildTrackpadView();
-        LinearLayout.LayoutParams tpLp = new LinearLayout.LayoutParams(0, dp(64), 1.4f);
-        tpLp.setMargins(dp(10), 0, dp(10), 0);
-        topRow.addView(trackpad, tpLp);
+    private LinearLayout.LayoutParams keySlot(int size) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        return lp;
+    }
 
-        View backBtn = makeKeyButton("BACK", 0xFF1E293B,
-                () -> InputMapper.injectChar((char) 27), null);
-        topRow.addView(backBtn, new LinearLayout.LayoutParams(0, dp(48), 1f));
+    private enum ChinGlyph { CALL, MENU, BACK, END }
 
-        deck.addView(topRow, lpMatchWrap(0, 0, 0, dp(10)));
+    private View chinButton(ChinGlyph glyph, Runnable onDown, Runnable onUp, boolean upOnCancel) {
+        int fill = switch (glyph) {
+            case CALL -> 0xFF1B7F34;
+            case END -> 0xFFB42318;
+            default -> 0xFF2A2E36;
+        };
+        View btn = new View(this) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        // Row 2: Directional controls + SPACE (Launch ball)
-        LinearLayout bottomRow = new LinearLayout(this);
-        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
-        bottomRow.setGravity(Gravity.CENTER_VERTICAL);
+            @Override
+            protected void onDraw(Canvas canvas) {
+                paint.setColor(Color.WHITE);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeJoin(Paint.Join.ROUND);
+                paint.setStrokeWidth(Math.max(2f, dp(2)));
+                drawChinGlyph(canvas, paint, glyph, getWidth(), getHeight());
+            }
+        };
+        btn.setContentDescription(switch (glyph) {
+            case CALL -> "Call";
+            case MENU -> "Menu";
+            case BACK -> "Back";
+            case END -> "End";
+        });
+        btn.setBackground(roundedBg(fill, 0xFF000000, dp(8)));
+        bindPress(btn, onDown, onUp, upOnCancel);
+        return btn;
+    }
 
-        View leftBtn = makeRepeatNavButton("◀", -1, 0);
-        View rightBtn = makeRepeatNavButton("▶", 1, 0);
-        View upBtn = makeRepeatNavButton("▲", 0, -1);
-        View downBtn = makeRepeatNavButton("▼", 0, 1);
+    /** 24px handset, the green key upright and the red key turned to hang up. */
+    private static final android.graphics.Path HANDSET = new android.graphics.Path();
+    static {
+        HANDSET.moveTo(6.62f, 10.79f);
+        HANDSET.cubicTo(8.06f, 13.62f, 10.38f, 15.94f, 13.21f, 17.38f);
+        HANDSET.lineTo(15.41f, 15.18f);
+        HANDSET.cubicTo(15.69f, 14.9f, 16.08f, 14.82f, 16.43f, 14.93f);
+        HANDSET.cubicTo(17.55f, 15.3f, 18.75f, 15.5f, 20f, 15.5f);
+        HANDSET.cubicTo(20.55f, 15.5f, 21f, 15.95f, 21f, 16.5f);
+        HANDSET.lineTo(21f, 20f);
+        HANDSET.cubicTo(21f, 20.55f, 20.55f, 21f, 20f, 21f);
+        HANDSET.cubicTo(10.61f, 21f, 3f, 13.39f, 3f, 4f);
+        HANDSET.cubicTo(3f, 3.45f, 3.45f, 3f, 4f, 3f);
+        HANDSET.lineTo(7.5f, 3f);
+        HANDSET.cubicTo(8.05f, 3f, 8.5f, 3.45f, 8.5f, 4f);
+        HANDSET.cubicTo(8.5f, 5.25f, 8.7f, 6.45f, 9.07f, 7.57f);
+        HANDSET.cubicTo(9.18f, 7.92f, 9.1f, 8.31f, 8.82f, 8.59f);
+        HANDSET.close();
+    }
 
-        LinearLayout.LayoutParams dirLp = new LinearLayout.LayoutParams(0, dp(52), 1f);
-        dirLp.setMargins(dp(3), 0, dp(3), 0);
-        bottomRow.addView(leftBtn, dirLp);
-        bottomRow.addView(upBtn, dirLp);
-        bottomRow.addView(downBtn, dirLp);
-        bottomRow.addView(rightBtn, dirLp);
-
-        View spaceBtn = makeKeyButton("SPACE", 0xFF0284C7, () -> {
-            InputMapper.injectKey(' ', true);
-            InputMapper.injectChar(' ');
-        }, () -> InputMapper.injectKey(' ', false));
-        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(0, dp(52), 1.5f);
-        spLp.setMargins(dp(8), 0, 0, 0);
-        bottomRow.addView(spaceBtn, spLp);
-
-        deck.addView(bottomRow, lpMatchWrap(0, 0, 0, 0));
-        return deck;
+    private static void drawChinGlyph(Canvas canvas, Paint paint, ChinGlyph glyph, int w, int h) {
+        float cx = w / 2f, cy = h / 2f;
+        switch (glyph) {
+            case CALL, END -> {
+                paint.setStyle(Paint.Style.FILL);
+                float pad = Math.min(w, h) * 0.24f;
+                float size = Math.min(w, h) - 2 * pad;
+                Matrix m = new Matrix();
+                m.setScale(size / 24f, size / 24f);
+                m.postTranslate((w - size) / 2f, (h - size) / 2f);
+                if (glyph == ChinGlyph.END) m.postRotate(135f, cx, cy);
+                android.graphics.Path scaled = new android.graphics.Path();
+                HANDSET.transform(m, scaled);
+                canvas.drawPath(scaled, paint);
+            }
+            case MENU -> {
+                float left = w * 0.28f, right = w * 0.72f, gap = h * 0.16f;
+                canvas.drawLine(left, cy - gap, right, cy - gap, paint);
+                canvas.drawLine(left, cy, right, cy, paint);
+                canvas.drawLine(left, cy + gap, right, cy + gap, paint);
+            }
+            case BACK -> {
+                float left = w * 0.32f, right = w * 0.70f, wing = h * 0.16f;
+                canvas.drawLine(right, cy, left, cy, paint);
+                canvas.drawLine(left, cy, left + w * 0.16f, cy - wing, paint);
+                canvas.drawLine(left, cy, left + w * 0.16f, cy + wing, paint);
+            }
+        }
     }
 
     /**
-     * Simulated BlackBerry optical trackpad: drag smoothly to steer the paddle
-     * or navigate menus, tap to click.
+     * Optical trackpad. A drag moves the highlight, a tap clicks. The finger
+     * can slide past the pad; the gesture stays with it until the finger lifts.
      */
     private View buildTrackpadView() {
-        TextView pad = new TextView(this);
-        pad.setText("TRACKPAD\n(drag / tap)");
-        pad.setTextColor(0xFF94A3B8);
-        pad.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        pad.setGravity(Gravity.CENTER);
-        pad.setBackground(roundedBg(0xFF0A0D12, 0xFF38BDF8, dp(14)));
+        View pad = new View(this) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFF5C6574);
+                canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, Math.max(2f, dp(3)), paint);
+            }
+        };
+        pad.setContentDescription("Trackpad");
+        pad.setBackground(roundedBg(0xFF141820, 0xFF3A4150, dp(10)));
 
         final float stepPx = getResources().getDisplayMetrics().density * 11f;
         pad.setOnTouchListener(new View.OnTouchListener() {
@@ -397,7 +458,7 @@ public final class MainActivity extends Activity {
                         accumX = 0f;
                         accumY = 0f;
                         moved = false;
-                        v.setPressed(true);
+                        v.setAlpha(0.85f);
                         return true;
                     }
                     case MotionEvent.ACTION_MOVE -> {
@@ -418,7 +479,7 @@ public final class MainActivity extends Activity {
                         return true;
                     }
                     case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        v.setPressed(false);
+                        v.setAlpha(1f);
                         if (!moved && e.getActionMasked() == MotionEvent.ACTION_UP) {
                             InputMapper.injectNavigationClick(true);
                             InputMapper.injectNavigationClick(false);
@@ -432,68 +493,55 @@ public final class MainActivity extends Activity {
         return pad;
     }
 
-    private View makeRepeatNavButton(String label, int dx, int dy) {
-        TextView btn = new TextView(this);
-        btn.setText(label);
-        btn.setTextColor(Color.WHITE);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        btn.setGravity(Gravity.CENTER);
-        btn.setBackground(roundedBg(0xFF1E293B, 0xFF334155, dp(10)));
-
-        Runnable repeater = new Runnable() {
-            @Override
-            public void run() {
-                if (btn.isPressed()) {
-                    InputMapper.injectNavigationMovement(dx, dy);
-                    mainHandler.postDelayed(this, 45);
-                }
-            }
-        };
-        btn.setOnTouchListener((v, e) -> {
+    private void bindPress(View v, Runnable onDown, Runnable onUp, boolean upOnCancel) {
+        v.setOnTouchListener((view, e) -> {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN -> {
-                    v.setPressed(true);
-                    v.setAlpha(0.7f);
-                    InputMapper.injectNavigationMovement(dx, dy);
-                    mainHandler.postDelayed(repeater, 140);
-                    return true;
-                }
-                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.setPressed(false);
-                    v.setAlpha(1f);
-                    mainHandler.removeCallbacks(repeater);
-                    return true;
-                }
-            }
-            return false;
-        });
-        return btn;
-    }
-
-    private View makeKeyButton(String label, int bgColor, Runnable onDown, Runnable onUp) {
-        TextView btn = new TextView(this);
-        btn.setText(label);
-        btn.setTextColor(Color.WHITE);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        btn.setTypeface(Typeface.DEFAULT_BOLD);
-        btn.setGravity(Gravity.CENTER);
-        btn.setBackground(roundedBg(bgColor, 0xFF334155, dp(10)));
-        btn.setOnTouchListener((v, e) -> {
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN -> {
-                    v.setAlpha(0.7f);
+                    view.setAlpha(0.7f);
                     if (onDown != null) onDown.run();
                     return true;
                 }
-                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.setAlpha(1f);
+                case MotionEvent.ACTION_UP -> {
+                    view.setAlpha(1f);
                     if (onUp != null) onUp.run();
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL -> {
+                    view.setAlpha(1f);
+                    if (upOnCancel && onUp != null) onUp.run();
                     return true;
                 }
             }
             return false;
         });
-        return btn;
+    }
+
+    /** Hide the status and navigation bars while a COD is on screen. */
+    private void setRunnerFullscreen(boolean on) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c == null) return;
+            int bars = WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars();
+            if (on) {
+                c.hide(bars);
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            } else {
+                c.show(bars);
+            }
+            return;
+        }
+        View decor = getWindow().getDecorView();
+        if (on) {
+            decor.setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        } else {
+            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        }
     }
 
     // ---------------- Hardware keyboard & Android back button ----------------
@@ -698,9 +746,9 @@ public final class MainActivity extends Activity {
 
         currentAppDir = appDir;
         isRunning = true;
-        topBarTitle.setText(prettyAppName(appDir.getName()));
         launcherView.setVisibility(View.GONE);
         runnerView.setVisibility(View.VISIBLE);
+        setRunnerFullscreen(true);
         loadingOverlay.setVisibility(View.VISIBLE);
         loadingText.setText("Starting...");
 
@@ -739,6 +787,7 @@ public final class MainActivity extends Activity {
         isRunning = false;
         runnerView.setVisibility(View.GONE);
         launcherView.setVisibility(View.VISIBLE);
+        setRunnerFullscreen(false);
         refreshRecentApps();
     }
 

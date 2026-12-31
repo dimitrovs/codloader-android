@@ -382,4 +382,51 @@ public abstract class Screen extends Manager {
         if (keyChar(key, status, time)) return true;
         return keyCharUnhandled(key, status, time);
     }
+
+    private Field touchDownField;
+
+    /**
+     * Deliver one touch. A screen that consumes the event owns the gesture.
+     * Otherwise a finger-up on the same field that received the finger-down
+     * is a click, which is how dialog buttons work on a touch device.
+     */
+    public boolean dispatchTouch(int kind, int x, int y, int time) {
+        if (touchEvent(new TouchEvent(kind, x, y, time))) {
+            touchDownField = null;
+            return true;
+        }
+        if (kind == TouchEvent.CANCEL) {
+            touchDownField = null;
+            return false;
+        }
+        Field hit = fieldAt(this, x - getLeft(), y - getTop());
+        if (kind == TouchEvent.DOWN) {
+            touchDownField = hit;
+            if (hit != null && hit.isFocusable()) hit.setFocus();
+            return hit != null;
+        }
+        if (kind == TouchEvent.UP) {
+            Field down = touchDownField;
+            touchDownField = null;
+            if (hit != null && hit == down) return hit.navigationClick(0, time);
+        }
+        return false;
+    }
+
+    /** Deepest field under a point in this manager's coordinates, or null. */
+    private static Field fieldAt(Manager manager, int x, int y) {
+        for (int i = manager.getFieldCount() - 1; i >= 0; i--) {
+            Field f = manager.getField(i);
+            int lx = x - f.getLeft();
+            int ly = y - f.getTop();
+            if (lx < 0 || ly < 0 || lx >= f.getWidth() || ly >= f.getHeight()) continue;
+            if (f instanceof Manager sub) {
+                Field deeper = fieldAt(sub, lx, ly);
+                if (deeper != null) return deeper;
+                continue;
+            }
+            return f;
+        }
+        return null;
+    }
 }

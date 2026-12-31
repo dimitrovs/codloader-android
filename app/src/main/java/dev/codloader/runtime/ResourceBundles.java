@@ -53,6 +53,12 @@ public final class ResourceBundles {
             // resource ids in the table are (id << 16); apps pass the plain id
             if ((raw & 0xFFFF) == 0 && raw != 0) b.put(raw >>> 16, e.getValue());
         }
+        Map<Integer, String[]> arrays = Crb.parseArrays(crb);
+        for (Map.Entry<Integer, String[]> e : arrays.entrySet()) {
+            int raw = e.getKey();
+            b.putArray(raw, e.getValue());
+            if ((raw & 0xFFFF) == 0 && raw != 0) b.putArray(raw >>> 16, e.getValue());
+        }
     }
 
     private static byte[] findCrb(String name) {

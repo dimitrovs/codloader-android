@@ -27,6 +27,8 @@ public class LabelField extends Field implements DrawStyle {
 
     private String text = "";
     private int position;
+    /** Lines produced when the text is wider than the field; null means one line. */
+    private java.util.List<String> lines;
 
     public LabelField() {
         this("", 0);
@@ -103,8 +105,48 @@ public class LabelField extends Field implements DrawStyle {
 
     @Override
     protected void layout(int width, int height) {
-        int w = isStyle(USE_ALL_WIDTH) ? width : Math.min(width, getPreferredWidth());
-        setExtent(w, Math.min(height, getPreferredHeight()));
+        int pref = getPreferredWidth();
+        int w = isStyle(USE_ALL_WIDTH) ? width : Math.min(width, pref);
+        if (pref > w) {
+            lines = wrap(getText(), Math.max(1, w - position));
+        } else {
+            lines = null;
+        }
+        int rows = lines == null ? 1 : Math.max(1, lines.size());
+        setExtent(w, Math.min(height, rows * getFont().getHeight()));
+    }
+
+    /** Break text so each line fits {@code width}. Words stay whole when they can. */
+    private java.util.List<String> wrap(String text, int width) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        net.rim.device.api.ui.Font font = getFont();
+        int n = text.length();
+        int i = 0;
+        while (i < n) {
+            if (text.charAt(i) == '\n') {
+                out.add("");
+                i++;
+                continue;
+            }
+            int j = i;
+            int breakAt = -1;
+            while (j < n && text.charAt(j) != '\n') {
+                if (font.getAdvance(text.substring(i, j + 1)) > width) break;
+                if (text.charAt(j) == ' ') breakAt = j;
+                j++;
+            }
+            if (j < n && text.charAt(j) != '\n' && j > i && breakAt > i) {
+                out.add(text.substring(i, breakAt));
+                i = breakAt + 1;
+                continue;
+            }
+            if (j == i) j++;
+            out.add(text.substring(i, j));
+            i = j;
+            if (i < n && text.charAt(i) == '\n') i++;
+        }
+        if (out.isEmpty()) out.add("");
+        return out;
     }
 
     /** DrawStyle flags from the field style: low-int DrawStyle bits plus FIELD_* alignment. */
@@ -119,6 +161,18 @@ public class LabelField extends Field implements DrawStyle {
     @Override
     protected void paint(Graphics graphics) {
         graphics.setFont(getFont());
-        graphics.drawText(getText(), position, 0, drawFlags(), getWidth() - position);
+        int flags = drawFlags();
+        int width = getWidth() - position;
+        if (lines == null || lines.size() <= 1) {
+            String drawn = lines == null || lines.isEmpty() ? getText() : lines.get(0);
+            graphics.drawText(drawn, position, 0, flags, width);
+            return;
+        }
+        int lineH = getFont().getHeight();
+        for (int i = 0; i < lines.size(); i++) {
+            int y = i * lineH;
+            if (y >= getHeight()) break;
+            graphics.drawText(lines.get(i), position, y, flags, width);
+        }
     }
 }

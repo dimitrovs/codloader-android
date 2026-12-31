@@ -306,4 +306,9 @@ public class UiApplication extends Application implements InputMapper.EventSink 
         Screen s = top();
         if (s != null) s.navigationUnclick(status, time);
     }
+
+    @Override public void touch(int event, int x, int y, int time) {
+        Screen s = top();
+        if (s != null) s.dispatchTouch(event, x, y, time);
+    }
 }

@@ -99,6 +99,13 @@ public class Bitmap {
     }
 
     public static Bitmap getPredefinedBitmap(int id) {
+        String name = null;
+        if (id == INFORMATION) name = "dialog-information";
+        else if (id == QUESTION) name = "dialog-question";
+        if (name != null) {
+            Bitmap icon = net.rim.device.api.ui.Theme.dialogIcon(name);
+            if (icon != null) return icon;
+        }
         return new Bitmap(16, 16);
     }
 }

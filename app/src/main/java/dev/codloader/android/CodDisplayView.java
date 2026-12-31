@@ -9,30 +9,28 @@ import android.view.View;
 
 import dev.codloader.runtime.Device;
 import dev.codloader.runtime.InputMapper;
+import net.rim.device.api.ui.TouchEvent;
 
 /**
  * Displays the 480×800 BlackBerry framebuffer scaled to fit while preserving
  * its aspect ratio (800×480 when the phone is landscape). Phones larger than
- * that logical screen scale the bitmap up; smaller ones scale it down. Also
- * supports direct touch dragging on the screen to emit trackpad navigation
- * events.
+ * that logical screen scale the bitmap up; smaller ones scale it down. A
+ * finger on the picture is a Torch touch at that logical point. The on-screen
+ * trackpad stays a trackpad.
  */
 public final class CodDisplayView extends View {
     private final Paint blitPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect srcRect = new Rect(0, 0, Device.WIDTH, Device.HEIGHT);
     private final Rect dstRect = new Rect();
 
-    private float lastX, lastY;
-    private float accumX, accumY;
-    private boolean moved;
-    private float stepPx;
+    /** Pointer that started inside the picture, or -1. */
+    private int pointerId = -1;
 
     public CodDisplayView(Context context) {
         super(context);
         setBackgroundColor(0xFF000000);
         setFocusable(true);
         setFocusableInTouchMode(true);
-        stepPx = context.getResources().getDisplayMetrics().density * 14f;
     }
 
     @Override
@@ -64,40 +62,60 @@ public final class CodDisplayView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        layoutBitmap(getWidth(), getHeight());
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
-                lastX = event.getX();
-                lastY = event.getY();
-                accumX = 0f;
-                accumY = 0f;
-                moved = false;
+                if (!inside(event.getX(), event.getY())) return false;
+                pointerId = event.getPointerId(0);
+                inject(TouchEvent.DOWN, event.getX(), event.getY());
                 return true;
             }
             case MotionEvent.ACTION_MOVE -> {
-                float dx = event.getX() - lastX;
-                float dy = event.getY() - lastY;
-                lastX = event.getX();
-                lastY = event.getY();
-                accumX += dx;
-                accumY += dy;
-                int sx = (int) (accumX / stepPx);
-                int sy = (int) (accumY / stepPx);
-                if (sx != 0 || sy != 0) {
-                    accumX -= sx * stepPx;
-                    accumY -= sy * stepPx;
-                    moved = true;
-                    InputMapper.injectNavigationMovement(sx, sy);
-                }
+                int idx = activeIndex(event);
+                if (idx < 0) return false;
+                inject(TouchEvent.MOVE, event.getX(idx), event.getY(idx));
                 return true;
             }
             case MotionEvent.ACTION_UP -> {
-                if (!moved) {
-                    InputMapper.injectNavigationClick(true);
-                    InputMapper.injectNavigationClick(false);
-                }
+                int idx = activeIndex(event);
+                if (idx < 0) return false;
+                pointerId = -1;
+                inject(TouchEvent.UP, event.getX(idx), event.getY(idx));
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL -> {
+                if (pointerId < 0) return false;
+                int idx = activeIndex(event);
+                float x = idx >= 0 ? event.getX(idx) : event.getX();
+                float y = idx >= 0 ? event.getY(idx) : event.getY();
+                pointerId = -1;
+                inject(TouchEvent.CANCEL, x, y);
                 return true;
             }
         }
         return super.onTouchEvent(event);
+    }
+
+    private int activeIndex(MotionEvent event) {
+        if (pointerId < 0) return -1;
+        return event.findPointerIndex(pointerId);
+    }
+
+    private boolean inside(float x, float y) {
+        return x >= dstRect.left && x < dstRect.right && y >= dstRect.top && y < dstRect.bottom;
+    }
+
+    /** Map a view pixel into the logical screen, ignoring the letterbox. */
+    private void inject(int kind, float vx, float vy) {
+        InputMapper.injectTouch(kind, map(vx, dstRect.left, dstRect.width(), Device.WIDTH),
+                map(vy, dstRect.top, dstRect.height(), Device.HEIGHT));
+    }
+
+    private static int map(float v, int origin, int span, int logical) {
+        if (span <= 0 || logical <= 0) return 0;
+        int c = Math.round((v - origin) * logical / span);
+        if (c < 0) return 0;
+        if (c >= logical) return logical - 1;
+        return c;
     }
 }

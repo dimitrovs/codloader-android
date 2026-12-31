@@ -20,7 +20,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Open .cod files from file managers (content:// or file://) -->
+            <!-- The platform maps the .cod extension to application/vnd.rim.cod.
+                 File managers send that type, often on a content URI whose path
+                 does not contain the filename. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.rim.cod" />
+            </intent-filter>
+
+            <!-- Open .cod files whose URI still carries the filename, whatever
+                 MIME the sender guessed (zip containers start with PK). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -32,11 +45,16 @@
                 <data android:pathPattern=".*\\.cod" />
                 <data android:pathPattern=".*\\..*\\.cod" />
                 <data android:pathPattern=".*\\..*\\..*\\.cod" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.cod" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.cod" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.cod" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.cod" />
             </intent-filter>
 
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="application/octet-stream" />
